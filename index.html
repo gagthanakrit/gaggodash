@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GagDoesDash — Running Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px 24px; background:#fafafa; color:#111827; font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,sans-serif; }
+  .wrap { max-width:1100px; margin:0 auto; }
+  .header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:28px; padding-bottom:16px; border-bottom:1px solid #e5e7eb; }
+  h1 { margin:0 0 4px 0; font-size:22px; font-weight:600; letter-spacing:-0.02em; color:#111827; }
+  .sub { color:#6b7280; font-size:13px; }
+  .filters { display:flex; gap:6px; flex-wrap:wrap; }
+  .btn { background:#ffffff; color:#4b5563; border:1px solid #e5e7eb; border-radius:6px; padding:6px 12px; font-size:12px; font-weight:500; cursor:pointer; transition:all 0.15s; }
+  .btn:hover { background:#f3f4f6; color:#111827; }
+  .btn.active { background:#111827; color:#ffffff; border-color:#111827; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:24px; }
+  .kpi { background:#ffffff; border:1px solid #e5e7eb; border-radius:8px; padding:16px; }
+  .kpi-label { font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:#6b7280; font-weight:500; }
+  .kpi-val { font-size:22px; font-weight:600; color:#111827; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(480px,1fr)); gap:16px; margin-bottom:24px; }
+  .card { background:#ffffff; border:1px solid #e5e7eb; border-radius:8px; padding:18px; }
+  .card h2 { margin:0 0 14px 0; font-size:14px; font-weight:600; color:#111827; }
+  canvas { max-height:240px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:10px 12px; border-bottom:1px solid #f3f4f6; text-align:left; font-variant-numeric:tabular-nums; }
+  th { color:#6b7280; font-weight:500; text-transform:uppercase; font-size:11px; letter-spacing:0.04em; border-bottom:1px solid #e5e7eb; }
+  tbody tr { cursor:pointer; transition:background 0.1s; }
+  tbody tr:hover { background:#f9fafb; }
+  .modal-bg { display:none; position:fixed; inset:0; background:rgba(17,24,39,0.4); z-index:50; align-items:center; justify-content:center; padding:16px; }
+  .modal-bg.open { display:flex; }
+  .modal { background:#ffffff; border:1px solid #e5e7eb; border-radius:10px; max-width:520px; width:100%; padding:22px 24px; box-shadow:0 20px 40px rgba(0,0,0,0.12); }
+  .modal-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid #f3f4f6; }
+  .modal-title { font-size:17px; font-weight:600; color:#111827; }
+  .close-btn { background:#f3f4f6; color:#4b5563; border:none; border-radius:6px; padding:6px 10px; cursor:pointer; font-weight:600; }
+  .close-btn:hover { background:#e5e7eb; color:#111827; }
+  .detail-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:16px; }
+  .d-item { background:#fafafa; border:1px solid #e5e7eb; border-radius:6px; padding:10px 12px; }
+  .d-lbl { font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:0.04em; }
+  .d-val { font-size:14px; font-weight:600; color:#111827; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .zones { display:flex; gap:6px; margin-top:8px; }
+  .z-box { flex:1; background:#fafafa; border:1px solid #e5e7eb; border-radius:6px; padding:8px 6px; text-align:center; font-size:11px; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div>
+      <h1>GagDoesDash — Running</h1>
+      <div class="sub" id="subText"></div>
+    </div>
+    <div class="filters">
+      <button class="btn active" data-days="7">7D</button>
+      <button class="btn" data-days="30">30D</button>
+      <button class="btn" data-days="90">90D</button>
+      <button class="btn" data-days="0">All</button>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-label">Runs</div><div class="kpi-val" id="kRuns">-</div></div>
+    <div class="kpi"><div class="kpi-label">Distance</div><div class="kpi-val" id="kDist">-</div></div>
+    <div class="kpi"><div class="kpi-label">Total Time (HH:MM)</div><div class="kpi-val" id="kTime">-</div></div>
+    <div class="kpi"><div class="kpi-label">Avg Pace</div><div class="kpi-val" id="kPace">-</div></div>
+    <div class="kpi"><div class="kpi-label">Avg Heart Rate</div><div class="kpi-val" id="kHR">-</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2>Distance (km)</h2><canvas id="cDist"></canvas></div>
+    <div class="card"><h2>Pace (min/km)</h2><canvas id="cPace"></canvas></div>
+    <div class="card"><h2>Heart Rate (bpm)</h2><canvas id="cHR"></canvas></div>
+    <div class="card"><h2>Calories (kcal)</h2><canvas id="cLoad"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h2>Activities <span style="font-weight:400;color:#6b7280;font-size:12px;">(click row for details)</span></h2>
+    <div style="overflow-x:auto; max-height:420px;">
+      <table>
+        <thead><tr><th>Date</th><th>Activity</th><th>Distance</th><th>Time (HH:MM:SS)</th><th>Pace</th><th>Avg HR</th><th>Calories</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="mTitle">Run Details</div>
+        <div class="sub" id="mSub"></div>
+      </div>
+      <button class="close-btn" id="closeModal">✕</button>
+    </div>
+    <div class="detail-grid" id="mGrid"></div>
+    <div style="font-size:11px;color:#6b7280;text-transform:uppercase;font-weight:600;letter-spacing:0.04em;">HR Zones (HH:MM)</div>
+    <div class="zones" id="mZones"></div>
+  </div>
+</div>
+
+<script>
+const allRows = [{"id": 24241379224, "date": "2026-09-05", "dt": "2026-09-05 09:07", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 4.01, "dur_sec": 1655, "mov_sec": 1527, "dur_min": 27.6, "mov_min": 25.4, "pace": 6.88, "avg_hr": 149.0, "max_hr": 163.0, "cadence": 169, "elev_gain": 0, "calories": 228, "load": 55.4, "aero_te": 2.8, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [0.9, 4.5, 20.1, 0.0, 0.0]}, {"id": 24258519852, "date": "2026-09-06", "dt": "2026-09-06 18:28", "name": "Huai Khwang Running", "type": "running", "dist_km": 2.01, "dur_sec": 850, "mov_sec": 848, "dur_min": 14.2, "mov_min": 14.1, "pace": 7.06, "avg_hr": 137.0, "max_hr": 162.0, "cadence": 170, "elev_gain": 5.0, "calories": 118, "load": 27.2, "aero_te": 2.1, "anaero_te": 0, "te_label": "RECOVERY", "hr_z": [2.2, 3.9, 7.6, 0.0, 0.0]}, {"id": 24259077139, "date": "2026-09-06", "dt": "2026-09-06 18:52", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.63, "dur_sec": 2206, "mov_sec": 2136, "dur_min": 36.8, "mov_min": 35.6, "pace": 6.54, "avg_hr": 157.0, "max_hr": 168.0, "cadence": 169, "elev_gain": 0, "calories": 340, "load": 81.2, "aero_te": 3.2, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [0.5, 1.1, 28.0, 6.1, 0.0]}, {"id": 24283842010, "date": "2026-09-08", "dt": "2026-09-08 19:44", "name": "Huai Khwang Running", "type": "running", "dist_km": 5.05, "dur_sec": 1799, "mov_sec": 1798, "dur_min": 30.0, "mov_min": 30.0, "pace": 5.94, "avg_hr": 151.0, "max_hr": 173.0, "cadence": 172, "elev_gain": 0, "calories": 296, "load": 89.8, "aero_te": 3.3, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [1.2, 3.3, 21.4, 3.7, 0.0]}, {"id": 24296151706, "date": "2026-09-09", "dt": "2026-09-09 17:40", "name": "Pathum Wan Running", "type": "running", "dist_km": 11.29, "dur_sec": 4591, "mov_sec": 4584, "dur_min": 76.5, "mov_min": 76.4, "pace": 6.78, "avg_hr": 157.0, "max_hr": 186.0, "cadence": 172, "elev_gain": 3.0, "calories": 693, "load": 133.2, "aero_te": 3.9, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [3.6, 7.8, 29.8, 33.2, 1.7]}, {"id": 24339630768, "date": "2026-09-12", "dt": "2026-09-12 10:18", "name": "Rayong Running", "type": "running", "dist_km": 2.02, "dur_sec": 862, "mov_sec": 858, "dur_min": 14.4, "mov_min": 14.3, "pace": 7.13, "avg_hr": 141.0, "max_hr": 158.0, "cadence": 170, "elev_gain": 0, "calories": 120, "load": 25.3, "aero_te": 2.1, "anaero_te": 0, "te_label": "RECOVERY", "hr_z": [1.3, 4.1, 8.8, 0.0, 0.0]}, {"id": 24339631864, "date": "2026-09-13", "dt": "2026-09-13 06:04", "name": "Rayong Running", "type": "running", "dist_km": 6.71, "dur_sec": 2772, "mov_sec": 2770, "dur_min": 46.2, "mov_min": 46.2, "pace": 6.89, "avg_hr": 146.0, "max_hr": 171.0, "cadence": 171, "elev_gain": 0, "calories": 409, "load": 85.8, "aero_te": 3.3, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [6.7, 10.5, 15.6, 12.9, 0.0]}, {"id": 24355796856, "date": "2026-09-14", "dt": "2026-09-14 17:14", "name": "Rayong Running", "type": "running", "dist_km": 5.03, "dur_sec": 1964, "mov_sec": 1956, "dur_min": 32.7, "mov_min": 32.6, "pace": 6.5, "avg_hr": 149.0, "max_hr": 167.0, "cadence": 171, "elev_gain": 4.0, "calories": 308, "load": 66.4, "aero_te": 3.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [1.7, 5.2, 23.2, 2.0, 0.0]}, {"id": 24396723026, "date": "2026-09-17", "dt": "2026-09-17 21:15", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 2.17, "dur_sec": 1313, "mov_sec": 1280, "dur_min": 21.9, "mov_min": 21.3, "pace": 10.09, "avg_hr": 134.0, "max_hr": 144.0, "cadence": 120, "elev_gain": 0, "calories": 166, "load": 21.4, "aero_te": 2.0, "anaero_te": 0, "te_label": "RECOVERY", "hr_z": [1.8, 17.0, 3.0, 0.0, 0.0]}, {"id": 24426233562, "date": "2026-09-19", "dt": "2026-09-19 18:11", "name": "Huai Khwang Running", "type": "running", "dist_km": 2.02, "dur_sec": 1089, "mov_sec": 1088, "dur_min": 18.1, "mov_min": 18.1, "pace": 8.96, "avg_hr": 122.0, "max_hr": 132.0, "cadence": 167, "elev_gain": 0, "calories": 121, "load": 8.6, "aero_te": 0.8, "anaero_te": 0, "te_label": "RECOVERY", "hr_z": [5.5, 12.1, 0.0, 0.0, 0.0]}, {"id": 24426234278, "date": "2026-09-19", "dt": "2026-09-19 18:41", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 6.52, "dur_sec": 3195, "mov_sec": 3169, "dur_min": 53.2, "mov_min": 52.8, "pace": 8.16, "avg_hr": 127.0, "max_hr": 144.0, "cadence": 166, "elev_gain": 0, "calories": 387, "load": 19.9, "aero_te": 1.9, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [10.9, 39.9, 2.0, 0.0, 0.0]}, {"id": 24438595351, "date": "2026-09-21", "dt": "2026-09-21 09:20", "name": "Huai Khwang Running", "type": "running", "dist_km": 5.42, "dur_sec": 2389, "mov_sec": 1519, "dur_min": 39.8, "mov_min": 25.3, "pace": 7.34, "avg_hr": 131.0, "max_hr": 145.0, "cadence": 169, "elev_gain": 2.0, "calories": 312, "load": 23.7, "aero_te": 2.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [5.3, 31.2, 2.3, 0.0, 0.0]}, {"id": 24468629280, "date": "2026-09-23", "dt": "2026-09-23 17:50", "name": "Pathum Wan Running", "type": "running", "dist_km": 12.24, "dur_sec": 4646, "mov_sec": 4618, "dur_min": 77.4, "mov_min": 77.0, "pace": 6.32, "avg_hr": 156.0, "max_hr": 184.0, "cadence": 173, "elev_gain": 3.0, "calories": 859, "load": 147.9, "aero_te": 4.1, "anaero_te": 0, "te_label": "TEMPO", "hr_z": [4.9, 8.6, 25.6, 36.5, 0.4]}, {"id": 24503551931, "date": "2026-09-26", "dt": "2026-09-26 17:20", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.31, "dur_sec": 2299, "mov_sec": 2293, "dur_min": 38.3, "mov_min": 38.2, "pace": 7.21, "avg_hr": 135.0, "max_hr": 153.0, "cadence": 170, "elev_gain": 0, "calories": 321, "load": 31.8, "aero_te": 2.3, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [5.4, 21.5, 10.9, 0.0, 0.0]}, {"id": 24517008030, "date": "2026-09-27", "dt": "2026-09-27 18:35", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.04, "dur_sec": 2152, "mov_sec": 2141, "dur_min": 35.9, "mov_min": 35.7, "pace": 7.12, "avg_hr": 133.0, "max_hr": 148.0, "cadence": 170, "elev_gain": 0, "calories": 292, "load": 24.6, "aero_te": 2.1, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [4.5, 22.9, 7.8, 0.0, 0.0]}, {"id": 24573752632, "date": "2026-10-02", "dt": "2026-10-02 09:28", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.57, "dur_sec": 2412, "mov_sec": 2408, "dur_min": 40.2, "mov_min": 40.1, "pace": 7.22, "avg_hr": 146.0, "max_hr": 158.0, "cadence": 170, "elev_gain": 0, "calories": 398, "load": 54.8, "aero_te": 2.8, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [1.3, 4.6, 33.9, 0.0, 0.0]}, {"id": 24596392426, "date": "2026-10-04", "dt": "2026-10-04 06:19", "name": "Khlong Toei Running", "type": "running", "dist_km": 10.01, "dur_sec": 3897, "mov_sec": 3887, "dur_min": 65.0, "mov_min": 64.8, "pace": 6.49, "avg_hr": 163.0, "max_hr": 185.0, "cadence": 174, "elev_gain": 3.0, "calories": 718, "load": 133.9, "aero_te": 3.9, "anaero_te": 0, "te_label": "TEMPO", "hr_z": [1.9, 4.0, 17.2, 40.4, 1.1]}, {"id": 24609389930, "date": "2026-10-05", "dt": "2026-10-05 09:41", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.17, "dur_sec": 2255, "mov_sec": 2244, "dur_min": 37.6, "mov_min": 37.4, "pace": 7.27, "avg_hr": 132.0, "max_hr": 143.0, "cadence": 170, "elev_gain": 0, "calories": 292, "load": 23.3, "aero_te": 2.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [5.2, 31.5, 0.5, 0.0, 0.0]}, {"id": 24646751647, "date": "2026-10-08", "dt": "2026-10-08 07:56", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.42, "dur_sec": 2350, "mov_sec": 2339, "dur_min": 39.2, "mov_min": 39.0, "pace": 7.23, "avg_hr": 132.0, "max_hr": 144.0, "cadence": 170, "elev_gain": 0, "calories": 308, "load": 24.4, "aero_te": 2.1, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [6.1, 26.7, 5.4, 0.0, 0.0]}, {"id": 24668482784, "date": "2026-10-10", "dt": "2026-10-10 06:50", "name": "Taling Chan Running", "type": "running", "dist_km": 4.05, "dur_sec": 2053, "mov_sec": 1934, "dur_min": 34.2, "mov_min": 32.2, "pace": 8.44, "avg_hr": 139.0, "max_hr": 156.0, "cadence": 152, "elev_gain": 1.0, "calories": 287, "load": 29.0, "aero_te": 2.2, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [2.2, 13.2, 18.2, 0.0, 0.0]}, {"id": 24680265509, "date": "2026-10-11", "dt": "2026-10-11 09:45", "name": "Huai Khwang Running", "type": "running", "dist_km": 0.02, "dur_sec": 16, "mov_sec": 13, "dur_min": 0.3, "mov_min": 0.2, "pace": 15.0, "avg_hr": 76.0, "max_hr": 88.0, "cadence": 0, "elev_gain": 0, "calories": 1, "load": 0.1, "aero_te": 0, "anaero_te": 0, "te_label": "UNKNOWN", "hr_z": [0.0, 0.0, 0.0, 0.0, 0.0]}, {"id": 24686297223, "date": "2026-10-11", "dt": "2026-10-11 19:09", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 10.07, "dur_sec": 4355, "mov_sec": 4338, "dur_min": 72.6, "mov_min": 72.3, "pace": 7.21, "avg_hr": 135.0, "max_hr": 150.0, "cadence": 171, "elev_gain": 0, "calories": 549, "load": 39.5, "aero_te": 2.4, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [5.3, 49.8, 16.8, 0.0, 0.0]}, {"id": 24696803349, "date": "2026-10-12", "dt": "2026-10-12 18:58", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 6.09, "dur_sec": 2719, "mov_sec": 2711, "dur_min": 45.3, "mov_min": 45.2, "pace": 7.44, "avg_hr": 129.0, "max_hr": 138.0, "cadence": 170, "elev_gain": 0, "calories": 325, "load": 20.8, "aero_te": 2.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [4.7, 40.3, 0.0, 0.0, 0.0]}, {"id": 24716614213, "date": "2026-10-14", "dt": "2026-10-14 10:03", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 7.08, "dur_sec": 3148, "mov_sec": 3132, "dur_min": 52.5, "mov_min": 52.2, "pace": 7.42, "avg_hr": 129.0, "max_hr": 142.0, "cadence": 171, "elev_gain": 0, "calories": 369, "load": 22.7, "aero_te": 2.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [7.8, 43.9, 0.1, 0.0, 0.0]}, {"id": 24740310230, "date": "2026-10-16", "dt": "2026-10-16 08:36", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.31, "dur_sec": 2244, "mov_sec": 2240, "dur_min": 37.4, "mov_min": 37.3, "pace": 7.04, "avg_hr": 144.0, "max_hr": 158.0, "cadence": 172, "elev_gain": 0, "calories": 362, "load": 51.5, "aero_te": 2.7, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [2.0, 7.1, 28.0, 0.0, 0.0]}, {"id": 24756529826, "date": "2026-10-17", "dt": "2026-10-17 19:44", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 4.04, "dur_sec": 1771, "mov_sec": 1762, "dur_min": 29.5, "mov_min": 29.4, "pace": 7.3, "avg_hr": 129.0, "max_hr": 142.0, "cadence": 169, "elev_gain": 0, "calories": 226, "load": 17.9, "aero_te": 1.7, "anaero_te": 0, "te_label": "RECOVERY", "hr_z": [4.8, 23.8, 0.3, 0.0, 0.0]}, {"id": 24809764713, "date": "2026-10-22", "dt": "2026-10-22 09:36", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.31, "dur_sec": 2098, "mov_sec": 2077, "dur_min": 35.0, "mov_min": 34.6, "pace": 6.59, "avg_hr": 146.0, "max_hr": 164.0, "cadence": 173, "elev_gain": 0, "calories": 352, "load": 63.1, "aero_te": 3.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [1.4, 7.7, 25.2, 0.1, 0.0]}, {"id": 24830059961, "date": "2026-10-24", "dt": "2026-10-24 05:27", "name": "Rayong Running", "type": "running", "dist_km": 6.37, "dur_sec": 2408, "mov_sec": 2402, "dur_min": 40.1, "mov_min": 40.0, "pace": 6.3, "avg_hr": 156.0, "max_hr": 174.0, "cadence": 176, "elev_gain": 2.0, "calories": 447, "load": 85.7, "aero_te": 3.3, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [1.1, 4.7, 12.6, 21.1, 0.0]}, {"id": 24864296791, "date": "2026-10-27", "dt": "2026-10-27 09:35", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.04, "dur_sec": 1968, "mov_sec": 1961, "dur_min": 32.8, "mov_min": 32.7, "pace": 6.51, "avg_hr": 142.0, "max_hr": 160.0, "cadence": 174, "elev_gain": 0, "calories": 312, "load": 47.6, "aero_te": 2.6, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [2.6, 10.4, 19.3, 0.0, 0.0]}, {"id": 24876926749, "date": "2026-10-28", "dt": "2026-10-28 09:53", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 12.26, "dur_sec": 4927, "mov_sec": 4904, "dur_min": 82.1, "mov_min": 81.7, "pace": 6.7, "avg_hr": 138.0, "max_hr": 154.0, "cadence": 172, "elev_gain": 0, "calories": 645, "load": 46.9, "aero_te": 2.6, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [4.9, 46.5, 30.0, 0.0, 0.0]}, {"id": 24900354971, "date": "2026-10-30", "dt": "2026-10-30 10:18", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 7.69, "dur_sec": 2949, "mov_sec": 2936, "dur_min": 49.1, "mov_min": 48.9, "pace": 6.38, "avg_hr": 133.0, "max_hr": 146.0, "cadence": 172, "elev_gain": 0, "calories": 376, "load": 26.1, "aero_te": 2.1, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [4.9, 39.8, 3.7, 0.0, 0.0]}, {"id": 24915951157, "date": "2026-10-31", "dt": "2026-10-31 18:38", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.28, "dur_sec": 2118, "mov_sec": 2107, "dur_min": 35.3, "mov_min": 35.1, "pace": 6.69, "avg_hr": 140.0, "max_hr": 151.0, "cadence": 171, "elev_gain": 0, "calories": 321, "load": 34.3, "aero_te": 2.3, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [1.9, 11.9, 21.4, 0.0, 0.0]}, {"id": 25041627930, "date": "2026-11-07", "dt": "2026-11-07 20:53", "name": "Huai Khwang Running", "type": "running", "dist_km": 0.02, "dur_sec": 82, "mov_sec": 3, "dur_min": 1.4, "mov_min": 0.1, "pace": 70.0, "avg_hr": 81.0, "max_hr": 87.0, "cadence": 18, "elev_gain": 0, "calories": 3, "load": 0.1, "aero_te": 0, "anaero_te": 0, "te_label": "UNKNOWN", "hr_z": [0.0, 0.0, 0.0, 0.0, 0.0]}, {"id": 25041629703, "date": "2026-11-09", "dt": "2026-11-09 10:08", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 4.53, "dur_sec": 1829, "mov_sec": 1825, "dur_min": 30.5, "mov_min": 30.4, "pace": 6.73, "avg_hr": 143.0, "max_hr": 158.0, "cadence": 170, "elev_gain": 0, "calories": 297, "load": 48.0, "aero_te": 2.7, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [1.9, 7.5, 20.4, 0.0, 0.0]}, {"id": 25075630596, "date": "2026-11-14", "dt": "2026-11-14 19:20", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.06, "dur_sec": 2003, "mov_sec": 2002, "dur_min": 33.4, "mov_min": 33.4, "pace": 6.6, "avg_hr": 141.0, "max_hr": 152.0, "cadence": 170, "elev_gain": 0, "calories": 312, "load": 37.9, "aero_te": 2.4, "anaero_te": 0, "te_label": "RECOVERY", "hr_z": [1.5, 9.8, 21.7, 0.0, 0.0]}, {"id": 25104197985, "date": "2026-11-17", "dt": "2026-11-17 10:18", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.04, "dur_sec": 1972, "mov_sec": 1963, "dur_min": 32.9, "mov_min": 32.7, "pace": 6.53, "avg_hr": 147.0, "max_hr": 167.0, "cadence": 170, "elev_gain": 0, "calories": 336, "load": 64.5, "aero_te": 3.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [2.3, 7.4, 21.8, 0.9, 0.0]}, {"id": 25136329019, "date": "2026-11-20", "dt": "2026-11-20 05:57", "name": "Bang Lamung Running", "type": "running", "dist_km": 6.05, "dur_sec": 2504, "mov_sec": 2499, "dur_min": 41.7, "mov_min": 41.6, "pace": 6.89, "avg_hr": 155.0, "max_hr": 178.0, "cadence": 170, "elev_gain": 74.0, "calories": 443, "load": 72.7, "aero_te": 3.1, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [0.8, 2.7, 29.7, 7.8, 0.0]}, {"id": 25171659123, "date": "2026-11-23", "dt": "2026-11-23 18:10", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.27, "dur_sec": 2042, "mov_sec": 2041, "dur_min": 34.0, "mov_min": 34.0, "pace": 6.45, "avg_hr": 145.0, "max_hr": 164.0, "cadence": 168, "elev_gain": 0, "calories": 342, "load": 58.6, "aero_te": 2.9, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [2.8, 6.4, 24.5, 0.0, 0.0]}, {"id": 25194403434, "date": "2026-11-25", "dt": "2026-11-25 18:05", "name": "Pathum Wan Running", "type": "running", "dist_km": 10.03, "dur_sec": 3586, "mov_sec": 3577, "dur_min": 59.8, "mov_min": 59.6, "pace": 5.96, "avg_hr": 164.0, "max_hr": 185.0, "cadence": 177, "elev_gain": 3.0, "calories": 703, "load": 135.5, "aero_te": 3.9, "anaero_te": 0, "te_label": "TEMPO", "hr_z": [1.9, 4.7, 14.7, 37.9, 0.2]}, {"id": 25215464688, "date": "2026-11-27", "dt": "2026-11-27 19:02", "name": "Pathum Wan Running", "type": "running", "dist_km": 7.02, "dur_sec": 2700, "mov_sec": 2697, "dur_min": 45.0, "mov_min": 45.0, "pace": 6.41, "avg_hr": 153.0, "max_hr": 180.0, "cadence": 173, "elev_gain": 0, "calories": 483, "load": 94.4, "aero_te": 3.4, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [2.6, 12.1, 10.9, 18.8, 0.0]}, {"id": 25231026929, "date": "2026-11-29", "dt": "2026-11-29 09:19", "name": "Treadmill Running", "type": "treadmill_running", "dist_km": 5.08, "dur_sec": 1909, "mov_sec": 1907, "dur_min": 31.8, "mov_min": 31.8, "pace": 6.26, "avg_hr": 150.0, "max_hr": 165.0, "cadence": 169, "elev_gain": 0, "calories": 334, "load": 64.3, "aero_te": 3.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [1.0, 4.8, 25.7, 0.0, 0.0]}, {"id": 25244738002, "date": "2026-11-30", "dt": "2026-11-30 18:39", "name": "Pathum Wan Running", "type": "running", "dist_km": 10.07, "dur_sec": 3478, "mov_sec": 3475, "dur_min": 58.0, "mov_min": 57.9, "pace": 5.76, "avg_hr": 166.0, "max_hr": 183.0, "cadence": 175, "elev_gain": 1.0, "calories": 693, "load": 155.3, "aero_te": 4.2, "anaero_te": 0, "te_label": "TEMPO", "hr_z": [0.3, 1.1, 20.3, 36.1, 0.0]}, {"id": 25267360980, "date": "2026-12-02", "dt": "2026-12-02 18:48", "name": "Pathum Wan Running", "type": "running", "dist_km": 5.04, "dur_sec": 2194, "mov_sec": 2192, "dur_min": 36.6, "mov_min": 36.5, "pace": 7.26, "avg_hr": 136.0, "max_hr": 150.0, "cadence": 170, "elev_gain": 1.0, "calories": 328, "load": 35.0, "aero_te": 2.3, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [3.5, 26.0, 6.6, 0.0, 0.0]}, {"id": 25304905795, "date": "2026-12-06", "dt": "2026-12-06 06:26", "name": "Kanchanaburi Running", "type": "running", "dist_km": 3.53, "dur_sec": 1289, "mov_sec": 1287, "dur_min": 21.5, "mov_min": 21.4, "pace": 6.09, "avg_hr": 153.0, "max_hr": 174.0, "cadence": 172, "elev_gain": 58.0, "calories": 242, "load": 62.3, "aero_te": 3.0, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [0.9, 1.7, 13.9, 4.7, 0.0]}, {"id": 25315538582, "date": "2026-12-07", "dt": "2026-12-07 06:19", "name": "Doem Bang Nang Buat Running", "type": "running", "dist_km": 6.31, "dur_sec": 2351, "mov_sec": 2342, "dur_min": 39.2, "mov_min": 39.0, "pace": 6.21, "avg_hr": 153.0, "max_hr": 174.0, "cadence": 174, "elev_gain": 6.0, "calories": 442, "load": 96.5, "aero_te": 3.4, "anaero_te": 0, "te_label": "AEROBIC_BASE", "hr_z": [3.6, 4.2, 19.7, 11.4, 0.0]}];
+const fmtPace = p => p ? Math.floor(p) + ':' + String(Math.round((p % 1)*60)).padStart(2,'0') + '/km' : '-';
+const fmtHHMM = mins => {
+  const total = Math.round(mins || 0);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+};
+const fmtHHMMSS = secs => {
+  const total = Math.round(secs || 0);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+};
+const baseOpts = {
+  responsive:true,
+  plugins:{ legend:{ labels:{ color:'#4b5563', boxWidth:10, font:{ size:11 } } } },
+  scales:{
+    x:{ ticks:{ color:'#6b7280', maxTicksLimit:8, font:{ size:11 } }, grid:{ display:false } },
+    y:{ ticks:{ color:'#6b7280', font:{ size:11 } }, grid:{ color:'#f3f4f6' } }
+  }
+};
+
+const cDist = new Chart(document.getElementById('cDist'), { type:'bar', data:{ labels:[], datasets:[{ label:'km', data:[], backgroundColor:'#2563eb', borderRadius:3 }] }, options:baseOpts });
+const cPace = new Chart(document.getElementById('cPace'), { type:'line', data:{ labels:[], datasets:[{ label:'min/km', data:[], borderColor:'#059669', backgroundColor:'rgba(5,150,105,0.08)', borderWidth:2, pointRadius:2.5, tension:0.25, fill:true, spanGaps:true }] }, options:baseOpts });
+const cHR = new Chart(document.getElementById('cHR'), { type:'line', data:{ labels:[], datasets:[{ label:'Avg HR', data:[], borderColor:'#d97706', borderWidth:2, pointRadius:2.5, tension:0.25, spanGaps:true }, { label:'Max HR', data:[], borderColor:'#dc2626', borderWidth:1.5, borderDash:[4,4], pointRadius:0, tension:0.25, spanGaps:true }] }, options:baseOpts });
+const cLoad = new Chart(document.getElementById('cLoad'), { type:'bar', data:{ labels:[], datasets:[{ label:'kcal', data:[], backgroundColor:'#7c3aed', borderRadius:3 }] }, options:baseOpts });
+
+function openModal(r) {
+  document.getElementById('mTitle').textContent = r.name;
+  document.getElementById('mSub').textContent = r.dt + ' • ' + r.type + ' • ' + r.te_label;
+  const items = [
+    ['Distance', r.dist_km + ' km'],
+    ['Time / Moving (HH:MM:SS)', fmtHHMMSS(r.dur_sec) + ' / ' + fmtHHMMSS(r.mov_sec)],
+    ['Avg Pace', fmtPace(r.pace)],
+    ['Avg / Max HR', (r.avg_hr ?? '-') + ' / ' + (r.max_hr ?? '-') + ' bpm'],
+    ['Cadence', r.cadence ? r.cadence + ' spm' : '-'],
+    ['Elevation Gain', r.elev_gain + ' m'],
+    ['Calories', r.calories + ' kcal'],
+    ['Load / TE (Aero|Anaero)', r.load + ' (' + r.aero_te + ' | ' + r.anaero_te + ')']
+  ];
+  document.getElementById('mGrid').innerHTML = items.map(([k,v]) => `<div class="d-item"><div class="d-lbl">${k}</div><div class="d-val">${v}</div></div>`).join('');
+  document.getElementById('mZones').innerHTML = r.hr_z.map((z,i) => `<div class="z-box"><div style="color:#6b7280;">Z${i+1}</div><div style="font-weight:600;margin-top:2px;">${fmtHHMM(z)}</div></div>`).join('');
+  document.getElementById('modalBg').classList.add('open');
+}
+
+document.getElementById('closeModal').onclick = () => document.getElementById('modalBg').classList.remove('open');
+document.getElementById('modalBg').onclick = e => { if (e.target.id === 'modalBg') e.target.classList.remove('open'); };
+
+function render(days) {
+  let rows = allRows;
+  if (days > 0 && allRows.length) {
+    const latest = new Date(allRows[allRows.length - 1].date + 'T00:00:00');
+    const cutoff = new Date(latest.getTime() - (days - 1) * 86400000);
+    rows = allRows.filter(r => new Date(r.date + 'T00:00:00') >= cutoff);
+  }
+  document.getElementById('subText').textContent = rows.length ? `${rows.length} runs • ${rows[0].date} to ${rows[rows.length-1].date}` : 'No activities in range';
+  const totalKm = rows.reduce((s,r)=>s+r.dist_km,0).toFixed(1);
+  const totalMins = rows.reduce((s,r)=>s+r.dur_min,0);
+  const hrs = rows.filter(r=>r.avg_hr).map(r=>r.avg_hr);
+  const avgHr = hrs.length ? Math.round(hrs.reduce((s,v)=>s+v,0)/hrs.length) : 0;
+  const paces = rows.filter(r=>r.pace && r.pace>3 && r.pace<15).map(r=>r.pace);
+  const avgPace = paces.length ? paces.reduce((s,v)=>s+v,0)/paces.length : 0;
+
+  document.getElementById('kRuns').textContent = rows.length;
+  document.getElementById('kDist').textContent = totalKm + ' km';
+  document.getElementById('kTime').textContent = fmtHHMM(totalMins);
+  document.getElementById('kPace').textContent = fmtPace(avgPace);
+  document.getElementById('kHR').textContent = avgHr ? avgHr + ' bpm' : '-';
+
+  const labels = [];
+  const distSeries = [];
+  const paceSeries = [];
+  const avgHrSeries = [];
+  const maxHrSeries = [];
+  const calSeries = [];
+
+  if (allRows.length) {
+    const endDt = new Date(allRows[allRows.length - 1].date + 'T00:00:00');
+    const startDt = days > 0 ? new Date(endDt.getTime() - (days - 1) * 86400000) : new Date(allRows[0].date + 'T00:00:00');
+    const byDate = {};
+    rows.forEach(r => {
+      if (!byDate[r.date]) byDate[r.date] = [];
+      byDate[r.date].push(r);
+    });
+    for (let d = new Date(startDt); d <= endDt; d.setDate(d.getDate() + 1)) {
+      const ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      labels.push(ds);
+      const dayRuns = byDate[ds] || [];
+      if (dayRuns.length === 0) {
+        distSeries.push(0);
+        paceSeries.push(null);
+        avgHrSeries.push(null);
+        maxHrSeries.push(null);
+        calSeries.push(0);
+      } else {
+        distSeries.push(Number(dayRuns.reduce((s, r) => s + r.dist_km, 0).toFixed(2)));
+        const pList = dayRuns.filter(r => r.pace).map(r => r.pace);
+        paceSeries.push(pList.length ? Number((pList.reduce((s, v) => s + v, 0) / pList.length).toFixed(2)) : null);
+        const hList = dayRuns.filter(r => r.avg_hr).map(r => r.avg_hr);
+        avgHrSeries.push(hList.length ? Math.round(hList.reduce((s, v) => s + v, 0) / hList.length) : null);
+        const mhList = dayRuns.filter(r => r.max_hr).map(r => r.max_hr);
+        maxHrSeries.push(mhList.length ? Math.max(...mhList) : null);
+        calSeries.push(dayRuns.reduce((s, r) => s + r.calories, 0));
+      }
+    }
+  }
+
+  cDist.data.labels = labels; cDist.data.datasets[0].data = distSeries; cDist.update();
+  cPace.data.labels = labels; cPace.data.datasets[0].data = paceSeries; cPace.update();
+  cHR.data.labels = labels; cHR.data.datasets[0].data = avgHrSeries; cHR.data.datasets[1].data = maxHrSeries; cHR.update();
+  cLoad.data.labels = labels; cLoad.data.datasets[0].data = calSeries; cLoad.update();
+
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  [...rows].reverse().forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r.dt}</td><td>${r.name}</td><td>${r.dist_km} km</td><td>${fmtHHMMSS(r.dur_sec)}</td><td>${fmtPace(r.pace)}</td><td>${r.avg_hr ?? '-'}</td><td>${r.calories} kcal</td>`;
+    tr.onclick = () => openModal(r);
+    tbody.appendChild(tr);
+  });
+}
+
+document.querySelectorAll('.btn').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    render(Number(b.dataset.days));
+  };
+});
+
+render(7);
+</script>
+</body>
+</html>
